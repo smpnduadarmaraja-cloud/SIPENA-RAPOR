@@ -1,0 +1,1012 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Connectivity Verification Ping
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // 3. Global Security & Validation Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function userDocExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isVerifiedEmail() && userDocExists() && userDoc().status == 'ACTIVE';
+    }
+
+    function hasRole(roleName) {
+      return isActiveUser() && userDoc().role == roleName;
+    }
+
+    function isBootstrapWindow() {
+      return isVerifiedEmail()
+        && !exists(/databases/$(database)/documents/system_bootstrap/status)
+        && request.auth.token.email == 'smpnduadarmaraja@gmail.com';
+    }
+
+    function isAdmin() {
+      return hasRole('ADMINISTRATOR') || isBootstrapWindow();
+    }
+
+    function isPrincipal() {
+      return hasRole('KEPALA_SEKOLAH');
+    }
+
+    function isCurriculumVice() {
+      return hasRole('WAKASEK_KURIKULUM');
+    }
+
+    function isTeacher() {
+      return hasRole('GURU_MAPEL') || hasRole('WALI_KELAS');
+    }
+
+    function isParent() {
+      return hasRole('ORANG_TUA');
+    }
+
+    function isLeadershipOrAdmin() {
+      return isAdmin() || isPrincipal() || isCurriculumVice();
+    }
+
+    function isValidRoleCode(role) {
+      return role in [
+        'ADMINISTRATOR',
+        'KEPALA_SEKOLAH',
+        'WAKASEK_KURIKULUM',
+        'GURU_MAPEL',
+        'WALI_KELAS',
+        'ORANG_TUA',
+        'PESERTA_DIDIK'
+      ];
+    }
+
+    function isValidStringList(arr, maxItems) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 128));
+    }
+
+    // 4. Entity Validation Blueprints
+    function isValidSystemBootstrap(data) {
+      return data.keys().hasAll(['initialized', 'initializedByUid', 'lockedAt'])
+        && data.keys().hasOnly(['initialized', 'initializedByUid', 'lockedAt'])
+        && data.initialized is bool
+        && isValidId(data.initializedByUid)
+        && data.lockedAt is timestamp;
+    }
+
+    function isValidSchool(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'educationLevel', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'npsn', 'educationLevel', 'address', 'village',
+          'district', 'regency', 'province', 'postalCode', 'phone',
+          'email', 'website', 'logoUrl', 'principalName', 'principalNip',
+          'activeAcademicYear', 'status', 'createdAt', 'updatedAt',
+          'createdBy', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && isValidStr(data.name, 2, 150)
+        && (!('npsn' in data) || isValidStr(data.npsn, 0, 20))
+        && data.educationLevel in ['SMP', 'SD', 'SMA', 'SMK']
+        && (!('address' in data) || isValidStr(data.address, 0, 250))
+        && (!('village' in data) || isValidStr(data.village, 0, 100))
+        && (!('district' in data) || isValidStr(data.district, 0, 100))
+        && (!('regency' in data) || isValidStr(data.regency, 0, 100))
+        && (!('province' in data) || isValidStr(data.province, 0, 100))
+        && (!('postalCode' in data) || isValidStr(data.postalCode, 0, 10))
+        && (!('phone' in data) || isValidStr(data.phone, 0, 30))
+        && (!('email' in data) || isValidStr(data.email, 0, 120))
+        && (!('website' in data) || isValidStr(data.website, 0, 150))
+        && (!('logoUrl' in data) || isValidStr(data.logoUrl, 0, 500))
+        && (!('principalName' in data) || isValidStr(data.principalName, 0, 150))
+        && (!('principalNip' in data) || isValidStr(data.principalNip, 0, 40))
+        && (!('activeAcademicYear' in data) || isValidStr(data.activeAcademicYear, 0, 20))
+        && data.status in ['ACTIVE', 'INACTIVE']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'email', 'role', 'identityType',
+          'linkedEntityType', 'status', 'mustResetPassword',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'role', 'identityType',
+          'identityNumber', 'linkedEntityId', 'linkedEntityType',
+          'status', 'mustResetPassword', 'inviteId',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isValidId(data.uid)
+        && isValidStr(data.fullName, 2, 150)
+        && isValidStr(data.email, 5, 150)
+        && isValidRoleCode(data.role)
+        && data.identityType in ['NIP', 'NUPTK', 'NISN', 'NIK', 'NONE']
+        && (!('identityNumber' in data) || isValidStr(data.identityNumber, 0, 50))
+        && (!('linkedEntityId' in data) || isValidStr(data.linkedEntityId, 0, 128))
+        && data.linkedEntityType in ['TEACHER', 'STUDENT', 'PARENT', 'NONE']
+        && data.status in ['ACTIVE', 'INACTIVE', 'ARCHIVED', 'PENDING_INVITE']
+        && data.mustResetPassword is bool
+        && (!('inviteId' in data) || isValidStr(data.inviteId, 0, 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidRoleDefinition(data) {
+      return data.keys().hasAll([
+          'id', 'code', 'name', 'description', 'defaultPermissions',
+          'isSystemRole', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'code', 'name', 'description', 'defaultPermissions',
+          'isSystemRole', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && isValidRoleCode(data.code)
+        && isValidStr(data.name, 2, 100)
+        && isValidStr(data.description, 2, 500)
+        && isValidStringList(data.defaultPermissions, 40)
+        && data.isSystemRole is bool
+        && data.status in ['ACTIVE', 'INACTIVE']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidUserPermission(data) {
+      return data.keys().hasAll([
+          'userId', 'customPermissions', 'revokedPermissions',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'customPermissions', 'revokedPermissions', 'notes',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isValidId(data.userId)
+        && isValidStringList(data.customPermissions, 40)
+        && isValidStringList(data.revokedPermissions, 40)
+        && (!('notes' in data) || isValidStr(data.notes, 0, 300))
+        && data.status in ['ACTIVE', 'INACTIVE']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidTeacher(data) {
+      return data.keys().hasAll([
+          'id', 'fullName', 'assignedSubjects', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'fullName', 'nip', 'nuptk', 'email', 'phone',
+          'assignedSubjects', 'homeroomClass', 'employmentStatus',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && (!('userId' in data) || isValidStr(data.userId, 0, 128))
+        && isValidStr(data.fullName, 2, 150)
+        && (!('nip' in data) || isValidStr(data.nip, 0, 40))
+        && (!('nuptk' in data) || isValidStr(data.nuptk, 0, 40))
+        && (!('email' in data) || isValidStr(data.email, 0, 150))
+        && (!('phone' in data) || isValidStr(data.phone, 0, 30))
+        && isValidStringList(data.assignedSubjects, 20)
+        && (!('homeroomClass' in data) || isValidStr(data.homeroomClass, 0, 30))
+        && (!('employmentStatus' in data) || isValidStr(data.employmentStatus, 0, 50))
+        && data.status in ['ACTIVE', 'INACTIVE']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'id', 'fullName', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'fullName', 'nis', 'nisn', 'gender',
+          'className', 'gradeLevel', 'academicYear',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && (!('userId' in data) || isValidStr(data.userId, 0, 128))
+        && isValidStr(data.fullName, 2, 150)
+        && (!('nis' in data) || isValidStr(data.nis, 0, 30))
+        && (!('nisn' in data) || isValidStr(data.nisn, 0, 30))
+        && (!('gender' in data) || data.gender in ['L', 'P', ''])
+        && (!('className' in data) || isValidStr(data.className, 0, 30))
+        && (!('gradeLevel' in data) || data.gradeLevel in ['VII', 'VIII', 'IX', ''])
+        && (!('academicYear' in data) || isValidStr(data.academicYear, 0, 20))
+        && data.status in ['ACTIVE', 'INACTIVE', 'GRADUATED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidParent(data) {
+      return data.keys().hasAll([
+          'id', 'fullName', 'relationship', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'fullName', 'nik', 'email', 'phone',
+          'relationship', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && (!('userId' in data) || isValidStr(data.userId, 0, 128))
+        && isValidStr(data.fullName, 2, 150)
+        && (!('nik' in data) || isValidStr(data.nik, 0, 30))
+        && (!('email' in data) || isValidStr(data.email, 0, 150))
+        && (!('phone' in data) || isValidStr(data.phone, 0, 30))
+        && data.relationship in ['AYAH', 'IBU', 'WALI']
+        && data.status in ['ACTIVE', 'INACTIVE']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidParentStudentLink(data) {
+      return data.keys().hasAll([
+          'id', 'parentId', 'studentId', 'relationship', 'verified', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'parentId', 'parentUserId', 'studentId', 'studentUserId',
+          'relationship', 'verified', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.parentId)
+        && (!('parentUserId' in data) || isValidStr(data.parentUserId, 0, 128))
+        && isValidId(data.studentId)
+        && (!('studentUserId' in data) || isValidStr(data.studentUserId, 0, 128))
+        && data.relationship in ['AYAH', 'IBU', 'WALI']
+        && data.verified is bool
+        && data.status in ['ACTIVE', 'INACTIVE']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidAppSetting(data) {
+      return data.keys().hasAll([
+          'id', 'appName', 'maintenanceMode', 'allowPasswordReset',
+          'sessionTimeoutMinutes', 'cloudFunctionsEnabled', 'offlineSyncPlanned',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'appName', 'appSubtitle', 'maintenanceMode', 'allowPasswordReset',
+          'sessionTimeoutMinutes', 'cloudFunctionsEnabled', 'offlineSyncPlanned',
+          'localServerNote', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && isValidStr(data.appName, 2, 100)
+        && (!('appSubtitle' in data) || isValidStr(data.appSubtitle, 0, 200))
+        && data.maintenanceMode is bool
+        && data.allowPasswordReset is bool
+        && data.sessionTimeoutMinutes is number
+        && data.sessionTimeoutMinutes >= 5
+        && data.sessionTimeoutMinutes <= 1440
+        && data.cloudFunctionsEnabled is bool
+        && data.offlineSyncPlanned is bool
+        && (!('localServerNote' in data) || isValidStr(data.localServerNote, 0, 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'id', 'actorUid', 'actorName', 'actorRole', 'actionType',
+          'summary', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'actorUid', 'actorName', 'actorRole', 'actionType',
+          'targetCollection', 'targetId', 'summary', 'status', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.actorUid)
+        && isValidStr(data.actorName, 1, 150)
+        && isValidStr(data.actorRole, 1, 64)
+        && isValidStr(data.actionType, 2, 80)
+        && (!('targetCollection' in data) || isValidStr(data.targetCollection, 0, 80))
+        && (!('targetId' in data) || isValidStr(data.targetId, 0, 128))
+        && isValidStr(data.summary, 2, 500)
+        && data.status in ['SUCCESS', 'FAILED']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAcademicYear(data) {
+      return data.keys().hasAll([
+          'id', 'label', 'startYear', 'endYear', 'isActive', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'label', 'startYear', 'endYear', 'isActive', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && isValidStr(data.label, 4, 30)
+        && data.startYear is number
+        && data.endYear is number
+        && data.isActive is bool
+        && data.status in ['ACTIVE', 'UPCOMING', 'ARCHIVED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidSemester(data) {
+      return data.keys().hasAll([
+          'id', 'academicYearId', 'name', 'semesterNumber', 'isActive', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'academicYearId', 'name', 'semesterNumber', 'isActive', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.academicYearId)
+        && data.name in ['Ganjil', 'Genap']
+        && data.semesterNumber in [1, 2]
+        && data.isActive is bool
+        && data.status in ['ACTIVE', 'UPCOMING', 'CLOSED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidUserInvite(data) {
+      return data.keys().hasAll([
+          'id', 'fullName', 'email', 'role', 'identityType', 'linkedEntityType',
+          'linkedStudentIds', 'assignedStatus', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'fullName', 'email', 'role', 'identityType', 'identityNumber',
+          'linkedEntityId', 'linkedEntityType', 'linkedStudentIds',
+          'assignedStatus', 'status', 'claimedByUid',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && isValidStr(data.fullName, 2, 150)
+        && isValidStr(data.email, 5, 150)
+        && isValidRoleCode(data.role)
+        && data.identityType in ['NIP', 'NUPTK', 'NISN', 'NIK', 'NONE']
+        && (!('identityNumber' in data) || isValidStr(data.identityNumber, 0, 50))
+        && (!('linkedEntityId' in data) || isValidStr(data.linkedEntityId, 0, 128))
+        && data.linkedEntityType in ['TEACHER', 'STUDENT', 'PARENT', 'NONE']
+        && isValidStringList(data.linkedStudentIds, 10)
+        && data.assignedStatus in ['ACTIVE', 'INACTIVE']
+        && data.status in ['PENDING', 'CLAIMED', 'REVOKED']
+        && (!('claimedByUid' in data) || isValidStr(data.claimedByUid, 0, 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidImportBatch(data) {
+      return data.keys().hasAll([
+          'id', 'fileName', 'totalRows', 'successCount', 'failedCount',
+          'skippedCount', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id', 'fileName', 'totalRows', 'successCount', 'failedCount',
+          'skippedCount', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isValidId(data.id)
+        && isValidStr(data.fileName, 1, 200)
+        && data.totalRows is number
+        && data.successCount is number
+        && data.failedCount is number
+        && data.skippedCount is number
+        && data.status in ['PROCESSING', 'COMPLETED', 'PARTIAL', 'FAILED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidImportBatchItem(data) {
+      return data.keys().hasAll([
+          'id', 'batchId', 'rowNumber', 'email', 'outcome', 'message', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'batchId', 'rowNumber', 'email', 'fullName', 'role',
+          'outcome', 'message', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.batchId)
+        && data.rowNumber is number
+        && isValidStr(data.email, 0, 150)
+        && (!('fullName' in data) || isValidStr(data.fullName, 0, 150))
+        && (!('role' in data) || isValidStr(data.role, 0, 64))
+        && data.outcome in ['SUCCESS', 'FAILED', 'SKIPPED']
+        && isValidStr(data.message, 1, 300)
+        && data.createdAt is timestamp;
+    }
+
+    // 5. Collection Match Rules
+
+    match /system_bootstrap/{docId} {
+      allow get: if isSignedIn() && docId == 'status';
+      allow list: if false;
+      allow create: if docId == 'status'
+        && isBootstrapWindow()
+        && isValidSystemBootstrap(incoming())
+        && incoming().initialized == true
+        && incoming().initializedByUid == request.auth.uid
+        && incoming().lockedAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /schools/{schoolId} {
+      allow get: if isValidId(schoolId) && isActiveUser();
+      allow list: if isActiveUser() && (existing().status == 'ACTIVE' || isAdmin());
+      allow create: if isValidId(schoolId)
+        && isAdmin()
+        && isValidSchool(incoming())
+        && incoming().id == schoolId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(schoolId)
+        && isAdmin()
+        && isValidSchool(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'npsn', 'educationLevel', 'address', 'village',
+          'district', 'regency', 'province', 'postalCode', 'phone',
+          'email', 'website', 'logoUrl', 'principalName', 'principalNip',
+          'activeAcademicYear', 'status', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId)
+        && isVerifiedEmail()
+        && (request.auth.uid == userId || isLeadershipOrAdmin());
+      allow list: if isLeadershipOrAdmin();
+      allow create: if isValidId(userId)
+        && isVerifiedEmail()
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && (
+          isAdmin()
+          || (
+            isBootstrapWindow()
+            && userId == request.auth.uid
+            && incoming().role == 'ADMINISTRATOR'
+            && incoming().status == 'ACTIVE'
+          )
+          || (
+            userId == request.auth.uid
+            && 'inviteId' in incoming()
+            && isValidId(incoming().inviteId)
+            && exists(/databases/$(database)/documents/user_invites/$(incoming().inviteId))
+            && get(/databases/$(database)/documents/user_invites/$(incoming().inviteId)).data.status == 'PENDING'
+            && get(/databases/$(database)/documents/user_invites/$(incoming().inviteId)).data.email == request.auth.token.email
+            && incoming().email == request.auth.token.email
+            && incoming().role == get(/databases/$(database)/documents/user_invites/$(incoming().inviteId)).data.role
+            && incoming().status == get(/databases/$(database)/documents/user_invites/$(incoming().inviteId)).data.assignedStatus
+          )
+        );
+      allow update: if isValidId(userId)
+        && isVerifiedEmail()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'email', 'role', 'identityType', 'identityNumber',
+              'linkedEntityId', 'linkedEntityType', 'status', 'mustResetPassword',
+              'updatedAt', 'updatedBy'
+            ])
+          )
+          || (
+            isActiveUser()
+            && request.auth.uid == userId
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().linkedEntityId == existing().linkedEntityId
+            && incoming().linkedEntityType == existing().linkedEntityType
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'mustResetPassword', 'updatedAt', 'updatedBy'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /roles/{roleId} {
+      allow get: if isValidId(roleId) && isActiveUser();
+      allow list: if isActiveUser() && existing().isSystemRole is bool;
+      allow create: if isValidId(roleId)
+        && isAdmin()
+        && isValidRoleDefinition(incoming())
+        && incoming().id == roleId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(roleId)
+        && isAdmin()
+        && isValidRoleDefinition(incoming())
+        && incoming().id == existing().id
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'defaultPermissions', 'status', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if false;
+    }
+
+    match /user_permissions/{userId} {
+      allow get: if isValidId(userId)
+        && isActiveUser()
+        && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isAdmin()
+        && isValidUserPermission(incoming())
+        && incoming().userId == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(userId)
+        && isAdmin()
+        && isValidUserPermission(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'customPermissions', 'revokedPermissions', 'notes', 'status', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if false;
+    }
+
+    match /teachers/{teacherId} {
+      allow get: if isValidId(teacherId)
+        && isActiveUser()
+        && (isLeadershipOrAdmin() || existing().userId == request.auth.uid);
+      allow list: if isActiveUser()
+        && (isLeadershipOrAdmin() || existing().userId == request.auth.uid);
+      allow create: if isValidId(teacherId)
+        && (isAdmin() || isCurriculumVice())
+        && isValidTeacher(incoming())
+        && incoming().id == teacherId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(teacherId)
+        && isVerifiedEmail()
+        && isValidTeacher(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          (
+            (isAdmin() || isCurriculumVice())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'userId', 'fullName', 'nip', 'nuptk', 'email', 'phone',
+              'assignedSubjects', 'homeroomClass', 'employmentStatus',
+              'status', 'updatedAt', 'updatedBy'
+            ])
+          )
+          || (
+            (!('userId' in existing()) || existing().userId == '')
+            && incoming().userId == request.auth.uid
+            && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.linkedEntityId == teacherId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'userId', 'updatedAt', 'updatedBy'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /students/{studentId} {
+      allow get: if isValidId(studentId)
+        && isActiveUser()
+        && (
+          isLeadershipOrAdmin()
+          || isTeacher()
+          || existing().userId == request.auth.uid
+          || (
+            isParent()
+            && exists(/databases/$(database)/documents/parent_student_links/$(request.auth.uid + '_' + studentId))
+            && get(/databases/$(database)/documents/parent_student_links/$(request.auth.uid + '_' + studentId)).data.verified == true
+            && get(/databases/$(database)/documents/parent_student_links/$(request.auth.uid + '_' + studentId)).data.status == 'ACTIVE'
+          )
+        );
+      allow list: if isActiveUser()
+        && (isLeadershipOrAdmin() || isTeacher() || existing().userId == request.auth.uid);
+      allow create: if isValidId(studentId)
+        && (isAdmin() || isCurriculumVice())
+        && isValidStudent(incoming())
+        && incoming().id == studentId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(studentId)
+        && isVerifiedEmail()
+        && isValidStudent(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          (
+            (isAdmin() || isCurriculumVice())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'userId', 'fullName', 'nis', 'nisn', 'gender', 'className',
+              'gradeLevel', 'academicYear', 'status', 'updatedAt', 'updatedBy'
+            ])
+          )
+          || (
+            (!('userId' in existing()) || existing().userId == '')
+            && incoming().userId == request.auth.uid
+            && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.linkedEntityId == studentId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'userId', 'updatedAt', 'updatedBy'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /parents/{parentId} {
+      allow get: if isValidId(parentId)
+        && isActiveUser()
+        && (isLeadershipOrAdmin() || existing().userId == request.auth.uid);
+      allow list: if isActiveUser()
+        && (isLeadershipOrAdmin() || existing().userId == request.auth.uid);
+      allow create: if isValidId(parentId)
+        && isAdmin()
+        && isValidParent(incoming())
+        && incoming().id == parentId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(parentId)
+        && isVerifiedEmail()
+        && isValidParent(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'userId', 'fullName', 'nik', 'email', 'phone',
+              'relationship', 'status', 'updatedAt', 'updatedBy'
+            ])
+          )
+          || (
+            (!('userId' in existing()) || existing().userId == '')
+            && incoming().userId == request.auth.uid
+            && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.linkedEntityId == parentId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'userId', 'updatedAt', 'updatedBy'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /parent_student_links/{linkId} {
+      allow get: if isValidId(linkId)
+        && isActiveUser()
+        && (
+          isLeadershipOrAdmin()
+          || existing().parentUserId == request.auth.uid
+          || existing().studentUserId == request.auth.uid
+        );
+      allow list: if isActiveUser()
+        && (
+          isLeadershipOrAdmin()
+          || existing().parentUserId == request.auth.uid
+          || existing().studentUserId == request.auth.uid
+        );
+      allow create: if isValidId(linkId)
+        && isVerifiedEmail()
+        && isValidParentStudentLink(incoming())
+        && incoming().id == linkId
+        && exists(/databases/$(database)/documents/students/$(incoming().studentId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && (
+          isAdmin()
+          || (
+            linkId == request.auth.uid + '_' + incoming().studentId
+            && incoming().parentUserId == request.auth.uid
+            && incoming().verified == true
+            && incoming().status == 'ACTIVE'
+            && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'ORANG_TUA'
+            && 'inviteId' in getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data
+            && incoming().studentId in get(/databases/$(database)/documents/user_invites/$(getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.inviteId)).data.linkedStudentIds
+          )
+        );
+      allow update: if isValidId(linkId)
+        && isAdmin()
+        && isValidParentStudentLink(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'parentId', 'parentUserId', 'studentId', 'studentUserId',
+          'relationship', 'verified', 'status', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if false;
+    }
+
+    match /app_settings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveUser();
+      allow list: if isActiveUser() && existing().id is string;
+      allow create: if isValidId(settingId)
+        && isAdmin()
+        && isValidAppSetting(incoming())
+        && incoming().id == settingId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(settingId)
+        && isAdmin()
+        && isValidAppSetting(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'appName', 'appSubtitle', 'maintenanceMode', 'allowPasswordReset',
+          'sessionTimeoutMinutes', 'cloudFunctionsEnabled', 'offlineSyncPlanned',
+          'localServerNote', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || isPrincipal());
+      allow list: if isAdmin() || isPrincipal();
+      allow create: if isValidId(logId)
+        && isVerifiedEmail()
+        && (isActiveUser() || isBootstrapWindow() || userDocExists())
+        && isValidAuditLog(incoming())
+        && incoming().id == logId
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /academic_years/{yearId} {
+      allow get: if isValidId(yearId) && isActiveUser();
+      allow list: if isActiveUser() && existing().status in ['ACTIVE', 'UPCOMING', 'ARCHIVED'];
+      allow create: if isValidId(yearId)
+        && (isAdmin() || isCurriculumVice())
+        && isValidAcademicYear(incoming())
+        && incoming().id == yearId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(yearId)
+        && (isAdmin() || isCurriculumVice())
+        && isValidAcademicYear(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'startYear', 'endYear', 'isActive', 'status', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if false;
+    }
+
+    match /semesters/{semesterId} {
+      allow get: if isValidId(semesterId) && isActiveUser();
+      allow list: if isActiveUser() && existing().status in ['ACTIVE', 'UPCOMING', 'CLOSED'];
+      allow create: if isValidId(semesterId)
+        && (isAdmin() || isCurriculumVice())
+        && isValidSemester(incoming())
+        && incoming().id == semesterId
+        && exists(/databases/$(database)/documents/academic_years/$(incoming().academicYearId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(semesterId)
+        && (isAdmin() || isCurriculumVice())
+        && isValidSemester(incoming())
+        && incoming().id == existing().id
+        && incoming().academicYearId == existing().academicYearId
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'semesterNumber', 'isActive', 'status', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if false;
+    }
+
+    match /user_invites/{inviteId} {
+      allow get: if isValidId(inviteId)
+        && isVerifiedEmail()
+        && (isAdmin() || existing().email == request.auth.token.email);
+      allow list: if isVerifiedEmail()
+        && (isAdmin() || existing().email == request.auth.token.email);
+      allow create: if isValidId(inviteId)
+        && isAdmin()
+        && isValidUserInvite(incoming())
+        && incoming().id == inviteId
+        && incoming().status == 'PENDING'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(inviteId)
+        && isVerifiedEmail()
+        && isValidUserInvite(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'email', 'role', 'identityType', 'identityNumber',
+              'linkedEntityId', 'linkedEntityType', 'linkedStudentIds',
+              'assignedStatus', 'status', 'updatedAt', 'updatedBy'
+            ])
+          )
+          || (
+            existing().status == 'PENDING'
+            && existing().email == request.auth.token.email
+            && incoming().status == 'CLAIMED'
+            && incoming().claimedByUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'claimedByUid', 'updatedAt', 'updatedBy'
+            ])
+            && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /import_batches/{batchId} {
+      allow get: if isValidId(batchId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(batchId)
+        && isAdmin()
+        && isValidImportBatch(incoming())
+        && incoming().id == batchId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(batchId)
+        && isAdmin()
+        && isValidImportBatch(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'successCount', 'failedCount', 'skippedCount', 'status', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if false;
+
+      match /items/{itemId} {
+        allow get: if isValidId(batchId) && isValidId(itemId) && isAdmin();
+        allow list: if isAdmin() && exists(/databases/$(database)/documents/import_batches/$(batchId));
+        allow create: if isValidId(batchId)
+          && isValidId(itemId)
+          && isAdmin()
+          && exists(/databases/$(database)/documents/import_batches/$(batchId))
+          && isValidImportBatchItem(incoming())
+          && incoming().id == itemId
+          && incoming().batchId == batchId
+          && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

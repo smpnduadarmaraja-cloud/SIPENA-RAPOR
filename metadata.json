@@ -1,0 +1,6 @@
+{
+  "name": "SIPENA RAPOR - SMP Negeri 2 Darmaraja",
+  "description": "Sistem Informasi Pengelolaan Nilai dan Rapor SMP Negeri 2 Darmaraja",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

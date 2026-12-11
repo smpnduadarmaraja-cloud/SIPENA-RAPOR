@@ -1,0 +1,413 @@
+{
+  "entities": {
+    "School": {
+      "title": "School",
+      "description": "Identitas resmi sekolah yang dapat dikelola oleh Administrator.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "npsn": { "type": "string", "maxLength": 20 },
+        "educationLevel": { "type": "string", "enum": ["SMP", "SD", "SMA", "SMK"] },
+        "address": { "type": "string", "maxLength": 250 },
+        "village": { "type": "string", "maxLength": 100 },
+        "district": { "type": "string", "maxLength": 100 },
+        "regency": { "type": "string", "maxLength": 100 },
+        "province": { "type": "string", "maxLength": 100 },
+        "postalCode": { "type": "string", "maxLength": 10 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 120 },
+        "website": { "type": "string", "maxLength": 150 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "principalName": { "type": "string", "maxLength": 150 },
+        "principalNip": { "type": "string", "maxLength": 40 },
+        "activeAcademicYear": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "name", "educationLevel", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna utama dan penetapan role otoritatif.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 150 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "ADMINISTRATOR",
+            "KEPALA_SEKOLAH",
+            "WAKASEK_KURIKULUM",
+            "GURU_MAPEL",
+            "WALI_KELAS",
+            "ORANG_TUA",
+            "PESERTA_DIDIK"
+          ]
+        },
+        "identityType": { "type": "string", "enum": ["NIP", "NUPTK", "NISN", "NIK", "NONE"] },
+        "identityNumber": { "type": "string", "maxLength": 50 },
+        "linkedEntityId": { "type": "string", "maxLength": 128 },
+        "linkedEntityType": { "type": "string", "enum": ["TEACHER", "STUDENT", "PARENT", "NONE"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE", "ARCHIVED", "PENDING_INVITE"] },
+        "mustResetPassword": { "type": "boolean" },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "fullName", "email", "role", "identityType", "linkedEntityType", "status", "mustResetPassword", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "RoleDefinition": {
+      "title": "RoleDefinition",
+      "description": "Definisi tujuh peran pengguna dalam sistem SIPENA RAPOR.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[A-Z0-9_]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 500 },
+        "defaultPermissions": { "type": "array" },
+        "isSystemRole": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "code", "name", "description", "defaultPermissions", "isSystemRole", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "UserPermission": {
+      "title": "UserPermission",
+      "description": "Konfigurasi hak akses tambahan per pengguna.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customPermissions": { "type": "array" },
+        "revokedPermissions": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["userId", "customPermissions", "revokedPermissions", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Profil fondasi data guru dan wali kelas.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "nip": { "type": "string", "maxLength": 40 },
+        "nuptk": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "assignedSubjects": { "type": "array" },
+        "homeroomClass": { "type": "string", "maxLength": 30 },
+        "employmentStatus": { "type": "string", "maxLength": 50 },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "fullName", "assignedSubjects", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Profil fondasi peserta didik SMP Negeri 2 Darmaraja.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "nis": { "type": "string", "maxLength": 30 },
+        "nisn": { "type": "string", "maxLength": 30 },
+        "gender": { "type": "string", "enum": ["L", "P", ""] },
+        "className": { "type": "string", "maxLength": 30 },
+        "gradeLevel": { "type": "string", "enum": ["VII", "VIII", "IX", ""] },
+        "academicYear": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE", "GRADUATED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "fullName", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "Parent": {
+      "title": "Parent",
+      "description": "Profil fondasi orang tua atau wali peserta didik.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "nik": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "relationship": { "type": "string", "enum": ["AYAH", "IBU", "WALI"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "fullName", "relationship", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "ParentStudentLink": {
+      "title": "ParentStudentLink",
+      "description": "Relasi terverifikasi antara orang tua/wali dan peserta didik.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "parentUserId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentUserId": { "type": "string", "maxLength": 128 },
+        "relationship": { "type": "string", "enum": ["AYAH", "IBU", "WALI"] },
+        "verified": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "parentId", "studentId", "relationship", "verified", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "AppSetting": {
+      "title": "AppSetting",
+      "description": "Konfigurasi global aplikasi SIPENA RAPOR.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "appName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "appSubtitle": { "type": "string", "maxLength": 200 },
+        "maintenanceMode": { "type": "boolean" },
+        "allowPasswordReset": { "type": "boolean" },
+        "sessionTimeoutMinutes": { "type": "number" },
+        "cloudFunctionsEnabled": { "type": "boolean" },
+        "offlineSyncPlanned": { "type": "boolean" },
+        "localServerNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "appName", "maintenanceMode", "allowPasswordReset", "sessionTimeoutMinutes", "cloudFunctionsEnabled", "offlineSyncPlanned", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Catatan aktivitas sensitif sistem yang bersifat immutable.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "actorRole": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "actionType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetCollection": { "type": "string", "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["SUCCESS", "FAILED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorName", "actorRole", "actionType", "summary", "status", "createdAt"]
+    },
+    "AcademicYear": {
+      "title": "AcademicYear",
+      "description": "Struktur tahun pelajaran akademik sekolah.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "startYear": { "type": "number" },
+        "endYear": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["ACTIVE", "UPCOMING", "ARCHIVED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "label", "startYear", "endYear", "isActive", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "Semester": {
+      "title": "Semester",
+      "description": "Struktur semester dalam tahun pelajaran.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYearId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "name": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "semesterNumber": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["ACTIVE", "UPCOMING", "CLOSED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "academicYearId", "name", "semesterNumber", "isActive", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "UserInvite": {
+      "title": "UserInvite",
+      "description": "Undangan akun yang dibuat oleh Administrator sebelum pengguna login pertama kali.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 150 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "ADMINISTRATOR",
+            "KEPALA_SEKOLAH",
+            "WAKASEK_KURIKULUM",
+            "GURU_MAPEL",
+            "WALI_KELAS",
+            "ORANG_TUA",
+            "PESERTA_DIDIK"
+          ]
+        },
+        "identityType": { "type": "string", "enum": ["NIP", "NUPTK", "NISN", "NIK", "NONE"] },
+        "identityNumber": { "type": "string", "maxLength": 50 },
+        "linkedEntityId": { "type": "string", "maxLength": 128 },
+        "linkedEntityType": { "type": "string", "enum": ["TEACHER", "STUDENT", "PARENT", "NONE"] },
+        "linkedStudentIds": { "type": "array" },
+        "assignedStatus": { "type": "string", "enum": ["ACTIVE", "INACTIVE"] },
+        "status": { "type": "string", "enum": ["PENDING", "CLAIMED", "REVOKED"] },
+        "claimedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "fullName", "email", "role", "identityType", "linkedEntityType", "linkedStudentIds", "assignedStatus", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "ImportBatch": {
+      "title": "ImportBatch",
+      "description": "Ringkasan batch impor akun massal Excel.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "totalRows": { "type": "number" },
+        "successCount": { "type": "number" },
+        "failedCount": { "type": "number" },
+        "skippedCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["PROCESSING", "COMPLETED", "PARTIAL", "FAILED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "fileName", "totalRows", "successCount", "failedCount", "skippedCount", "status", "createdAt", "updatedAt", "createdBy", "updatedBy"]
+    },
+    "ImportBatchItem": {
+      "title": "ImportBatchItem",
+      "description": "Hasil pemrosesan baris individu pada batch impor Excel.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "rowNumber": { "type": "number" },
+        "email": { "type": "string", "maxLength": 150 },
+        "fullName": { "type": "string", "maxLength": 150 },
+        "role": { "type": "string", "maxLength": 64 },
+        "outcome": { "type": "string", "enum": ["SUCCESS", "FAILED", "SKIPPED"] },
+        "message": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "batchId", "rowNumber", "email", "outcome", "message", "createdAt"]
+    },
+    "SystemBootstrap": {
+      "title": "SystemBootstrap",
+      "description": "Kunci status inisialisasi administrator pertama agar tidak dapat diklaim ulang.",
+      "type": "object",
+      "properties": {
+        "initialized": { "type": "boolean" },
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "adminEmail": { "type": "string", "minLength": 5, "maxLength": 150 },
+        "lockedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["initialized", "adminUid", "adminEmail", "lockedAt"]
+    }
+  },
+  "firestore": {
+    "/schools/{schoolId}": {
+      "schema": { "$ref": "#/entities/School" },
+      "description": "Identitas dan profil sekolah SMP Negeri 2 Darmaraja"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna seluruh role beserta status dan ikatan entitas"
+    },
+    "/roles/{roleId}": {
+      "schema": { "$ref": "#/entities/RoleDefinition" },
+      "description": "Definisi tujuh role utama sistem"
+    },
+    "/user_permissions/{userId}": {
+      "schema": { "$ref": "#/entities/UserPermission" },
+      "description": "Hak akses tambahan atau pencabutan khusus per pengguna"
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "Profil fondasi guru dan wali kelas"
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Profil fondasi peserta didik"
+    },
+    "/parents/{parentId}": {
+      "schema": { "$ref": "#/entities/Parent" },
+      "description": "Profil fondasi orang tua atau wali"
+    },
+    "/parent_student_links/{linkId}": {
+      "schema": { "$ref": "#/entities/ParentStudentLink" },
+      "description": "Relasi terverifikasi orang tua/wali dengan peserta didik"
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSetting" },
+      "description": "Konfigurasi aplikasi SIPENA RAPOR"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Catatan aktivitas audit sistem (hanya baca, tidak dapat diubah/dihapus)"
+    },
+    "/academic_years/{yearId}": {
+      "schema": { "$ref": "#/entities/AcademicYear" },
+      "description": "Daftar tahun pelajaran"
+    },
+    "/semesters/{semesterId}": {
+      "schema": { "$ref": "#/entities/Semester" },
+      "description": "Daftar semester per tahun pelajaran"
+    },
+    "/user_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/UserInvite" },
+      "description": "Undangan pembuatan akun manual dan massal"
+    },
+    "/import_batches/{batchId}": {
+      "schema": { "$ref": "#/entities/ImportBatch" },
+      "description": "Riwayat batch impor Excel akun massal"
+    },
+    "/import_batches/{batchId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/ImportBatchItem" },
+      "description": "Detail hasil per baris dalam batch impor Excel"
+    },
+    "/system_bootstrap/{docId}": {
+      "schema": { "$ref": "#/entities/SystemBootstrap" },
+      "description": "Status penguncian bootstrap administrator pertama"
+    }
+  }
+}
